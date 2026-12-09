@@ -1,0 +1,31 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  carimbo:
+    runs-on: ubuntu-latest
+    outputs:
+      testado: ${{ steps.c.outputs.testado }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          estado=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/statuses" \
+            --jq '[.[] | select(.context=="workbench/partida")][0].state // "ausente"')
+          [ "$estado" = "success" ] && echo "testado=true" >> "$GITHUB_OUTPUT" || echo "testado=false" >> "$GITHUB_OUTPUT"
+  testes:
+    needs: carimbo
+    if: needs.carimbo.outputs.testado != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python testar.py
+  deploy:
+    needs: [carimbo, testes]
+    if: always() && (needs.testes.result == 'success' || needs.testes.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "deploy do sandbox (nada real)"
